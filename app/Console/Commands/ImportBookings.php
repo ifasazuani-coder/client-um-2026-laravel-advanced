@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 #[Signature('bookings:import {file : CSV with facility,email,starts_at,ends_at,purpose,attendees}')]
@@ -41,10 +42,16 @@ class ImportBookings extends Command
             }
 
             try {
-                $createBooking->handle($user, $facility, BookingData::from($data), 'approved');
-            } catch (ValidationException $e) {
-                // One bad row is reported and skipped; the rest of the file still goes in.
-                $this->warn("Skipped {$data['starts_at']} at {$facility->name}: ".$e->validator->errors()->first());
+                $validated = Validator::make($data, [
+                    'starts_at' => ['required', 'date'],
+                    'ends_at' => ['required', 'date', 'after:starts_at'],
+                    'purpose' => ['required', 'string', 'max:255'],
+                    'attendees' => ['required', 'integer', 'min:1'],
+                ])->validate();
+
+                $createBooking->handle($user, $facility, BookingData::from($validated), 'approved');
+            } catch (ValidationException $exception) {
+                $this->warn('Skipped: '.$exception->getMessage());
 
                 continue;
             }

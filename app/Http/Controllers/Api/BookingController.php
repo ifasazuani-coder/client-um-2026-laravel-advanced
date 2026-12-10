@@ -7,6 +7,7 @@ use App\Actions\CreateBooking;
 use App\Data\BookingData;
 use App\Enums\BookingStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\BookingResource;
 use App\Models\Booking;
 use App\Models\Facility;
 use Illuminate\Http\JsonResponse;
@@ -14,16 +15,17 @@ use Illuminate\Http\Request;
 
 class BookingController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         return response()->json(
             Booking::with(['user', 'facility'])->latest('starts_at')->paginate(25)
+                ->through(fn (Booking $booking) => BookingResource::make($booking)->resolve($request))
         );
     }
 
-    public function show(Booking $booking): JsonResponse
+    public function show(Request $request, Booking $booking): JsonResponse
     {
-        return response()->json($booking->load(['user', 'facility']));
+        return response()->json(BookingResource::make($booking->load(['user', 'facility']))->resolve($request));
     }
 
     public function store(Request $request, CreateBooking $createBooking): JsonResponse
@@ -40,7 +42,7 @@ class BookingController extends Controller
 
         $booking = $createBooking->handle($request->user(), $facility, BookingData::from($data));
 
-        return response()->json($booking->load('facility'), 201);
+        return response()->json(BookingResource::make($booking->load('facility'))->resolve($request), 201);
     }
 
     public function cancel(Request $request, Booking $booking, ChangeBookingStatus $changeStatus): JsonResponse

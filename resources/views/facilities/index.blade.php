@@ -36,11 +36,11 @@
             <tr>
                 <th class="facility" scope="row">
                     <a href="{{ route('facilities.show', $facility) }}">{{ $facility->name }}</a>
-                    <small>{{ $building->name }} · {{ ucfirst($facility->type) }} · {{ $facility->capacity }} seats · {{ $facility->hours() }}</small>
+                    <small>{{ $building?->name }} · {{ ucfirst($facility->type) }} · {{ $facility->capacity }} seats · {{ $facility->hours() }}</small>
                 </th>
                 @foreach ($days as $day)
                     @php
-                        $dayBookings = $bookings->get($facility->id.'|'.$day->toDateString(), collect());
+                        $dayBookings = $bookingsByFacilityAndDay[$facility->id]->get($day->toDateString(), collect());
                         $bookedHours = $dayBookings->sum(fn ($b) => $b->starts_at->diffInMinutes($b->ends_at) / 60);
                     @endphp
                     <td @class(['today' => $day->isToday()])>

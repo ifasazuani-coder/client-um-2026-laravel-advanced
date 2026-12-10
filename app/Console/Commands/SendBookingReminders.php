@@ -7,6 +7,7 @@ use App\Models\Booking;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 #[Signature('bookings:send-reminders')]
@@ -15,16 +16,30 @@ class SendBookingReminders extends Command
 {
     public function handle(): int
     {
-        $bookings = Booking::with(['user', 'facility'])
+        $now = now()->toImmutable();
+        $eligible = Booking::query()
             ->where('status', 'approved')
-            ->whereBetween('starts_at', [now(), now()->addDay()])
-            ->get();
+            ->whereBetween('starts_at', [$now, $now->addDay()])
+            ->whereNull('reminder_sent_at');
 
-        foreach ($bookings as $booking) {
-            Mail::to($booking->user)->send(new BookingReminder($booking));
+        $sent = 0;
+
+        foreach ($eligible->pluck('id') as $id) {
+            $sent += DB::transaction(function () use ($eligible, $id): int {
+                $booking = (clone $eligible)->with(['user', 'facility'])->lockForUpdate()->find($id);
+
+                if ($booking === null) {
+                    return 0;
+                }
+
+                Mail::to($booking->user)->send(new BookingReminder($booking));
+                $booking->forceFill(['reminder_sent_at' => now()])->saveQuietly();
+
+                return 1;
+            });
         }
 
-        $this->info("Sent {$bookings->count()} reminders.");
+        $this->info("Sent {$sent} reminders.");
 
         return self::SUCCESS;
     }

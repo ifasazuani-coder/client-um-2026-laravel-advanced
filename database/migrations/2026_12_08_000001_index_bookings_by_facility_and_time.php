@@ -8,12 +8,14 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('bookings', function (Blueprint $table) {
-            // The week calendar: some facilities, one date range.
-            $table->index(['facility_id', 'starts_at']);
-            // The usage export: one faculty, in date order.
-            $table->index(['tenant_id', 'starts_at']);
-        });
+        // Local databases may already have these indexes from the earlier migration.
+        foreach (['facility_id', 'tenant_id'] as $column) {
+            $columns = [$column, 'starts_at'];
+
+            if (! Schema::hasIndex('bookings', $columns)) {
+                Schema::table('bookings', fn (Blueprint $table) => $table->index($columns));
+            }
+        }
     }
 
     public function down(): void
