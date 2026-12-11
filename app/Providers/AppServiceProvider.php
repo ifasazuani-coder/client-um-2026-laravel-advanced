@@ -13,9 +13,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -32,22 +29,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Model::preventLazyLoading();
-
-        RateLimiter::for('bookings-index', function (Request $request): Limit {
-            $user = $request->user('sanctum');
-
-            return Limit::perMinute(60)->by($user ? 'user:'.$user->getAuthIdentifier() : 'ip:'.$request->ip());
-        });
-
-        // At the end of boot()
-        DB::listen(function ($query) {
-
-            Log::info('query', ['ms' => $query->time, 'sql' => $query->sql]);
-
-        });
-
         Gate::define('admin', fn (User $user) => $user->isAdmin());
+
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by($request->user()?->id ?: $request->ip()));
 
         View::share('faculty', $this->app->make(CurrentFaculty::class));
     }

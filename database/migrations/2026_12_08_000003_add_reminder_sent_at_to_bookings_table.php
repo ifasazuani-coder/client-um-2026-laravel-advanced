@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasColumn('bookings', 'reminder_sent_at')) {
+            return;
+        }
+
         Schema::table('bookings', function (Blueprint $table): void {
             $table->timestamp('reminder_sent_at')->nullable();
         });

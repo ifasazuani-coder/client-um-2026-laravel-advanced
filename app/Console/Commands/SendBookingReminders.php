@@ -7,7 +7,6 @@ use App\Models\Booking;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 #[Signature('bookings:send-reminders')]
@@ -16,30 +15,24 @@ class SendBookingReminders extends Command
 {
     public function handle(): int
     {
-        $now = now()->toImmutable();
-        $eligible = Booking::query()
+        $bookings = Booking::with(['user', 'facility'])
             ->where('status', 'approved')
-            ->whereBetween('starts_at', [$now, $now->addDay()])
-            ->whereNull('reminder_sent_at');
+            ->whereNull('reminder_sent_at')
+            ->whereBetween('starts_at', [now(), now()->addDay()])
+            ->get();
 
         $sent = 0;
+        foreach ($bookings as $booking) {
+            // Claim the reminder first, so a second run (or a second server) skips it.
+            $claimed = Booking::whereKey($booking->id)->whereNull('reminder_sent_at')->update(['reminder_sent_at' => now()]);
 
-        foreach ($eligible->pluck('id') as $id) {
-            $sent += DB::transaction(function () use ($eligible, $id): int {
-                $booking = (clone $eligible)->with(['user', 'facility'])->lockForUpdate()->find($id);
-
-                if ($booking === null) {
-                    return 0;
-                }
-
-                Mail::to($booking->user)->send(new BookingReminder($booking));
-                $booking->forceFill(['reminder_sent_at' => now()])->saveQuietly();
-
-                return 1;
-            });
+            if ($claimed === 1) {
+                Mail::to($booking->user)->queue(new BookingReminder($booking));
+                $sent++;
+            }
         }
 
-        $this->info("Sent {$sent} reminders.");
+        $this->info("Queued {$sent} reminders.");
 
         return self::SUCCESS;
     }
